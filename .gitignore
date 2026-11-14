@@ -174,3 +174,10 @@ configs/email_config.json
 plans/
 model/
 results_eval/
+# graceful-stop resume state (temporary, not a result)
+resume_state/
+
+.tensorboard-info/
+pytorch-errorfile-*.pickle
+results_eval_dump/
+results_final/

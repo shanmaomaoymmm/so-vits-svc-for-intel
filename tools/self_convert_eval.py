@@ -19,6 +19,7 @@
       --case g98_shd150=logs/44k/G_98000.pth=logs/44k/config.json
 """
 import argparse
+import gc
 import os
 import sys
 
@@ -116,9 +117,18 @@ def evaluate(svc, ref_path, f0p, k_step, second_encoding=False):
     ma, mb = log_mel(out), log_mel(ref)
     w = min(ma.shape[1], mb.shape[1])
     ma, mb = ma[:, :w], mb[:, :w]
+    # 电平归一后再算一遍：模型代次之间输出增益不同（实测差 3~5 dB），
+    # 原始 mel_L1/MCD 会被这个纯增益差主导，归一化版本才是公平的"保真度"口径。
+    rms_o = float(np.sqrt(np.mean(out ** 2)))
+    rms_r = float(np.sqrt(np.mean(ref ** 2)))
+    gain = (rms_r / rms_o) if rms_o > 1e-9 else 1.0
+    ma_n = log_mel(out * gain)[:, :w]
     return {
         "mel_L1_dB": float(np.mean(np.abs(ma - mb))),
+        "mel_L1_dB_norm": float(np.mean(np.abs(ma_n - mb))),
         "MCD": mcd(ma, mb),
+        "MCD_norm": mcd(ma_n, mb),
+        "gain_dB": float(20.0 * np.log10(gain + 1e-12)),
         "hnr_out": hnr_median(out),
         "hnr_ref": hnr_median(ref),
         "cent_out": centroid(out),
@@ -134,6 +144,8 @@ def main():
     ap.add_argument("--refs", default=os.path.join("filelists", "val.txt"))
     ap.add_argument("--n", type=int, default=3, help="number of held-out refs")
     ap.add_argument("--f0p", default="rmvpe")
+    ap.add_argument("--device", default=None,
+                    help="主推理设备，如 cpu / xpu；默认 None=自动（优先 XPU）")
     ap.add_argument("--vocoder-device", default="cpu")
     ap.add_argument("--diffusion", default=None)
     ap.add_argument("--diffusion-config", default=None)
@@ -145,16 +157,16 @@ def main():
         refs = [ln.strip() for ln in f if ln.strip()][:args.n]
     print(f"refs ({len(refs)}): {refs}")
 
-    print(f"\n{'model':>16} | {'mel_L1_dB':>9} {'MCD':>7} {'dHNR':>7} "
-          f"{'dCent':>8}  |  per-ref mel_L1")
-    print("-" * 100)
+    print(f"\n{'model':>14} | {'mel_raw':>8} {'mel_norm':>8} {'MCD_raw':>7} {'MCD_nrm':>7} "
+          f"{'gain_dB':>7} {'dHNR':>7} {'dCent':>7}  |  per-ref mel_norm")
+    print("-" * 118)
     for spec in args.case:
         parts = spec.split("=")
         label, model, config = parts[0], parts[1], parts[2]
         diff = parts[3] if len(parts) > 3 and parts[3] else args.diffusion
         dconf = parts[4] if len(parts) > 4 and parts[4] else args.diffusion_config
         shd = args.shd or bool(diff)
-        svc = Svc(model, config, None, "", False, diff,
+        svc = Svc(model, config, args.device, "", False, diff,
                   dconf, shd, False, False, False,
                   vocoder_device=args.vocoder_device, mono_mode=True)
         rows = []
@@ -162,13 +174,17 @@ def main():
             rows.append(evaluate(svc, r, args.f0p, args.k_step))
             svc.clear_empty()
         mel = np.mean([x["mel_L1_dB"] for x in rows])
+        meln = np.mean([x["mel_L1_dB_norm"] for x in rows])
         mcdv = np.mean([x["MCD"] for x in rows])
+        mcdvn = np.mean([x["MCD_norm"] for x in rows])
+        gaindb = np.mean([x["gain_dB"] for x in rows])
         dhnr = np.nanmean([x["hnr_out"] - x["hnr_ref"] for x in rows])
         dcent = np.nanmean([x["cent_out"] - x["cent_ref"] for x in rows])
-        per = " ".join(f"{x['mel_L1_dB']:.2f}" for x in rows)
-        print(f"{label:>16} | {mel:>9.2f} {mcdv:>7.2f} {dhnr:>+7.2f} "
-              f"{dcent:>+8.0f}  |  {per}")
+        per = " ".join(f"{x['mel_L1_dB_norm']:.2f}" for x in rows)
+        print(f"{label:>14} | {mel:>8.2f} {meln:>8.2f} {mcdv:>7.2f} {mcdvn:>7.2f} "
+              f"{gaindb:>+7.1f} {dhnr:>+7.2f} {dcent:>+7.0f}  |  {per}")
         del svc
+        gc.collect()
 
 
 if __name__ == "__main__":

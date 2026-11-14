@@ -50,10 +50,26 @@ def get_device_type():
         return 'cpu'
 
 def normalize_f0(f0, x_mask, uv, random_scale=True):
-    # calculate means based on x_mask
-    uv_sum = torch.sum(uv, dim=1, keepdim=True)
-    uv_sum[uv_sum == 0] = 9999
-    means = torch.sum(f0[:, 0, :] * uv, dim=1, keepdim=True) / uv_sum
+    """Centre log-F0 per utterance over *genuinely voiced* frames.
+
+    ``uv`` comes from an F0 predictor whose voiced/unvoiced decision is
+    ``f0 > threshold``, and ``f0`` itself has been interpolated across
+    unvoiced gaps, so the two can disagree on a few frames.  The previous
+    implementation averaged over ``uv`` alone and substituted the arbitrary
+    sentinel 9999 for the denominator when an utterance had no voiced frame,
+    which silently produced ``means ~ 0`` (i.e. no centring at all) for silent
+    clips and biased the mean whenever ``uv == 1`` but ``f0 == 0``.
+
+    We instead require both conditions and use a ``clamp_min(1)`` denominator,
+    which is the correct normalisation of a masked mean.
+    """
+    # ``uv`` is passed as [B, T] by models.py but may arrive as [B, 1, T];
+    # collapse to [B, T] so the mask never broadcasts into a [B, B, T] tensor.
+    f0_2d = f0[:, 0, :] if f0.dim() == 3 else f0
+    uv_2d = uv[:, 0, :] if uv.dim() == 3 else uv
+    voiced_2d = ((uv_2d > 0) & (f0_2d > 0)).to(f0.dtype)        # [B, T]
+    voiced_sum = voiced_2d.sum(dim=1, keepdim=True).clamp_min(1.0)   # [B, 1]
+    means = (f0_2d * voiced_2d).sum(dim=1, keepdim=True) / voiced_sum
 
     if random_scale:
         factor = torch.Tensor(f0.shape[0], 1).uniform_(0.8, 1.2).to(f0.device)
@@ -62,7 +78,9 @@ def normalize_f0(f0, x_mask, uv, random_scale=True):
     # normalize f0 based on means and factor
     f0_norm = (f0 - means.unsqueeze(-1)) * factor.unsqueeze(-1)
     if torch.isnan(f0_norm).any():
-        exit(0)
+        raise ValueError(
+            "normalize_f0 produced NaN; check that f0 contains no inf/NaN"
+        )
     return f0_norm * x_mask
 def plot_data_to_numpy(x, y):
     global MATPLOTLIB_FLAG
@@ -205,19 +223,41 @@ def load_checkpoint(checkpoint_path, model, optimizer=None, skip_optimizer=False
     else:
         state_dict = model.state_dict()
     new_state_dict = {}
+    missing_keys = []
     for k, v in state_dict.items():
-        try:
-            param_from_ckpt = saved_state_dict[k]
-            # 如果 checkpoint 中的参数类型与模型不匹配，进行转换
-            if param_from_ckpt.dtype != v.dtype:
-                param_from_ckpt = param_from_ckpt.to(v.dtype)
-            new_state_dict[k] = param_from_ckpt
-            assert param_from_ckpt.shape == v.shape, (param_from_ckpt.shape, v.shape)
-        except Exception:
-            if "enc_q" not in k or "emb_g" not in k:
-              print("%s is not in the checkpoint,please check your checkpoint.If you're using pretrain model,just ignore this warning." % k)
-              logger.info("%s is not in the checkpoint" % k)
-              new_state_dict[k] = v
+        if k not in saved_state_dict:
+            missing_keys.append(k)
+            continue
+        param_from_ckpt = saved_state_dict[k]
+        # A shape mismatch is never legitimate: it means the checkpoint was
+        # produced by a different architecture.  The previous implementation
+        # funnelled this into the same ``except`` branch as a missing key and
+        # silently kept the randomly initialised tensor, which degrades the run
+        # into a partially random model without failing.  Fail loudly instead.
+        if tuple(param_from_ckpt.shape) != tuple(v.shape):
+            raise RuntimeError(
+                f"Checkpoint '{checkpoint_path}' is architecturally incompatible "
+                f"with the model: tensor '{k}' has shape "
+                f"{tuple(param_from_ckpt.shape)} in the checkpoint but "
+                f"{tuple(v.shape)} in the model. Refusing to continue."
+            )
+        # 如果 checkpoint 中的参数类型与模型不匹配，进行转换
+        if param_from_ckpt.dtype != v.dtype:
+            param_from_ckpt = param_from_ckpt.to(v.dtype)
+        new_state_dict[k] = param_from_ckpt
+
+    # `enc_q` (posterior encoder) and `emb_g` (speaker embedding) are absent
+    # from released pretrain weights by design, so keep them at their init.
+    tolerated_prefixes = ("enc_q", "emb_g")
+    for k in missing_keys:
+        tolerated = any(k == t or k.startswith(t + ".") for t in tolerated_prefixes)
+        if not tolerated:
+            print(
+                "%s is not in the checkpoint, please check your checkpoint. "
+                "If you're using a pretrain model, just ignore this warning." % k
+            )
+            logger.info("%s is not in the checkpoint" % k)
+        new_state_dict[k] = state_dict[k]
     if hasattr(model, 'module'):
         model.module.load_state_dict(new_state_dict)
     else:
@@ -228,17 +268,44 @@ def load_checkpoint(checkpoint_path, model, optimizer=None, skip_optimizer=False
     return model, optimizer, learning_rate, iteration
 
 
-def save_checkpoint(model, optimizer, learning_rate, iteration, checkpoint_path):
+def save_checkpoint(model, optimizer, learning_rate, iteration, checkpoint_path,
+                    extra=None):
+  """Save model + optimizer state atomically.
+
+  ``iteration`` is the *epoch* (historical meaning, kept for compatibility).
+  Pass ``extra={'global_step': N, ...}`` to record the optimizer step so that
+  checkpoints can be correlated with TensorBoard scalars during later analysis
+  without parsing the filename.
+
+  The payload goes to a temporary file first and is then ``os.replace``d into
+  place.  Without this, a kill during ``torch.save`` leaves a truncated file
+  under the final name; the graceful-stop path exists precisely to make
+  interruption cheap, so the write itself must not be a new failure mode.
+  """
   logger.info("Saving model and optimizer state at iteration {} to {}".format(
     iteration, checkpoint_path))
   if hasattr(model, 'module'):
     state_dict = model.module.state_dict()
   else:
     state_dict = model.state_dict()
-  torch.save({'model': state_dict,
-              'iteration': iteration,
-              'optimizer': optimizer.state_dict(),
-              'learning_rate': learning_rate}, checkpoint_path)
+  payload = {'model': state_dict,
+             'iteration': iteration,
+             'optimizer': optimizer.state_dict(),
+             'learning_rate': learning_rate}
+  if extra:
+    # never let the caller silently overwrite the fields above
+    for k, v in extra.items():
+      payload.setdefault(k, v)
+  tmp_path = checkpoint_path + '.tmp'
+  try:
+    torch.save(payload, tmp_path)
+    os.replace(tmp_path, checkpoint_path)
+  finally:
+    if os.path.exists(tmp_path):
+      try:
+        os.remove(tmp_path)
+      except OSError:
+        pass
 
 def clean_checkpoints(path_to_models='logs/44k/', n_ckpts_to_keep=2, sort_by_time=True):
   """Freeing up space by deleting saved ckpts
@@ -433,7 +500,10 @@ def get_logger(model_dir, filename="train.log"):
   formatter = logging.Formatter("%(asctime)s\t%(name)s\t%(levelname)s\t%(message)s")
   if not os.path.exists(model_dir):
     os.makedirs(model_dir)
-  h = logging.FileHandler(os.path.join(model_dir, filename))
+  # 显式指定 UTF-8：默认会用系统的区域编码（中文 Windows 上是 GBK），
+  # 日志里的非 ASCII 内容（如 [CKPT] 的"全量保留"）会变成乱码，
+  # 不利于事后翻日志做分析。
+  h = logging.FileHandler(os.path.join(model_dir, filename), encoding="utf-8")
   h.setLevel(logging.DEBUG)
   h.setFormatter(formatter)
   logger.addHandler(h)

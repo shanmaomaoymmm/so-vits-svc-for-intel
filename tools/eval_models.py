@@ -32,12 +32,14 @@ RESULTS_DIR = "results"
 
 
 def run_case(label, model, config, raw, diffusion=None, diffusion_config=None,
-             k_step=100, shd=False, f0p="rmvpe", vocoder_device="cpu"):
+             k_step=100, shd=False, f0p="rmvpe", vocoder_device="cpu", device=None):
     os.makedirs(OUT_DIR, exist_ok=True)
     before = set(glob.glob(os.path.join(RESULTS_DIR, "*")))
     cmd = [sys.executable, "inference_main.py",
            "-m", model, "-c", config, "-n", raw, "-s", "huawu",
            "-f0p", f0p, "-vd", vocoder_device, "-wf", "wav"]
+    if device:
+        cmd += ["-d", device]
     if shd:
         cmd += ["-shd", "-ks", str(k_step),
                 "-dm", diffusion, "-dc", diffusion_config]
@@ -67,6 +69,8 @@ def main():
     ap.add_argument("--k-step", type=int, default=100)
     ap.add_argument("--shd", action="store_true", help="enable shallow diffusion")
     ap.add_argument("--f0p", default="rmvpe")
+    ap.add_argument("--device", default=None,
+                    help="主推理设备，如 cpu / xpu；默认 None=自动（优先 XPU）")
     ap.add_argument("--vocoder-device", default="cpu")
     args = ap.parse_args()
 
@@ -79,7 +83,7 @@ def main():
         label, model, config = parts
         if run_case(label, model, config, args.raw, args.diffusion,
                     args.diffusion_config, args.k_step, args.shd,
-                    args.f0p, args.vocoder_device):
+                    args.f0p, args.vocoder_device, args.device):
             ok += 1
     print(f"\ncompleted {ok}/{len(args.case)} cases")
 

@@ -21,6 +21,12 @@ class FFT(nn.Module):
     self.p_dropout = p_dropout
     self.proximal_bias = proximal_bias
     self.proximal_init = proximal_init
+    # FFT 在 isflow=True 时被用作 flow 的耦合网络（TransformerCouplingLayer）。
+    # 耦合函数必须是双向的：若第 t 帧的输出只依赖 <=t 帧的输入，映射不再是
+    # 双射，逆变换无定义，而 TransformerCouplingLayer 又按 mean_only 假定
+    # det J == 1，雅可比也不再是单位阵。因此 flow 下改用双向 padding 掩码，
+    # 并把 FFN 也设为非因果。
+    self.isflow = isflow
     if isflow:
       cond_layer = torch.nn.Conv1d(kwargs["gin_channels"], 2*hidden_channels*n_layers, 1)
       self.cond_pre = torch.nn.Conv1d(hidden_channels, 2*hidden_channels, 1)
@@ -37,7 +43,8 @@ class FFT(nn.Module):
                            proximal_init=proximal_init))
       self.norm_layers_0.append(LayerNorm(hidden_channels))
       self.ffn_layers.append(
-        FFN(hidden_channels, hidden_channels, filter_channels, kernel_size, p_dropout=p_dropout, causal=True))
+        FFN(hidden_channels, hidden_channels, filter_channels, kernel_size, p_dropout=p_dropout,
+            causal=not isflow))
       self.norm_layers_1.append(LayerNorm(hidden_channels))
 
   def forward(self, x, x_mask, g = None):
@@ -48,7 +55,11 @@ class FFT(nn.Module):
     if g is not None:
       g = self.cond_layer(g)
 
-    self_attn_mask = commons.subsequent_mask(x_mask.size(2)).to(device=x.device, dtype=x.dtype)
+    if self.isflow:
+      # 双向：只屏蔽 padding，不屏蔽"未来"帧
+      self_attn_mask = (x_mask.unsqueeze(2) * x_mask.unsqueeze(-1)).to(dtype=x.dtype)
+    else:
+      self_attn_mask = commons.subsequent_mask(x_mask.size(2)).to(device=x.device, dtype=x.dtype)
     x = x * x_mask
     for i in range(self.n_layers):
       if g is not None:

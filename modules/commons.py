@@ -23,12 +23,26 @@ def rand_slice_segments_with_pitch(x, pitch, x_lengths=None, segment_size=4):
   return ret, ret_pitch, ids_str
 
 def init_weights(m, mean=0.0, std=0.01):
+  """Initialise conv weights as N(mean, std^2) and zero every bias.
+
+  The original implementation only touched ``weight``, so each bias kept
+  PyTorch's default ``U(-1/sqrt(fan_in), 1/sqrt(fan_in))`` draw.  Upstream
+  VITS / HiFi-GAN zero the bias instead.  Leaving it random shifts every
+  convolution's operating point at initialisation and, because
+  ``init_weights`` is applied to only part of the vocoder, makes the
+  initialisation inconsistent between neighbouring layers.
+  """
   classname = m.__class__.__name__
   if "Depthwise_Separable" in classname:
     m.depth_conv.weight.data.normal_(mean, std)
-    m.point_conv.weight.data.normal_(mean, std) 
+    m.point_conv.weight.data.normal_(mean, std)
+    for sub in (m.depth_conv, m.point_conv):
+      if getattr(sub, "bias", None) is not None:
+        sub.bias.data.zero_()
   elif classname.find("Conv") != -1:
     m.weight.data.normal_(mean, std)
+    if getattr(m, "bias", None) is not None:
+      m.bias.data.zero_()
 
 def get_padding(kernel_size, dilation=1):
   return int((kernel_size*dilation - dilation)/2)
