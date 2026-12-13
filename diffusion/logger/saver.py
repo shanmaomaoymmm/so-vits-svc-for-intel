@@ -105,7 +105,8 @@ class Saver(object):
             optimizer,
             name='model',
             postfix='',
-            to_json=False):
+            to_json=False,
+            extra=None):
         # path
         if postfix:
             postfix = '_' + postfix
@@ -116,15 +117,14 @@ class Saver(object):
         print(' [*] model checkpoint saved: {}'.format(path_pt))
 
         # save
+        payload = {
+            'global_step': self.global_step,
+            'model': model.state_dict()}
         if optimizer is not None:
-            torch.save({
-                'global_step': self.global_step,
-                'model': model.state_dict(),
-                'optimizer': optimizer.state_dict()}, path_pt)
-        else:
-            torch.save({
-                'global_step': self.global_step,
-                'model': model.state_dict()}, path_pt)
+            payload['optimizer'] = optimizer.state_dict()
+        if extra:
+            payload.update(extra)
+        torch.save(payload, path_pt)
         
     
     def delete_model(self, name='model', postfix=''):

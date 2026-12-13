@@ -3,7 +3,10 @@ from sklearn.cluster import KMeans
 
 
 def get_cluster_model(ckpt_path):
-    checkpoint = torch.load(ckpt_path)
+    # PyTorch 2.6 changed the default of weights_only to True; these files are
+    # pickled numpy arrays written by cluster/train_cluster.py, so the full
+    # unpickler is required.
+    checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     kmeans_dict = {}
     for spk, ckpt in checkpoint.items():
         km = KMeans(ckpt["n_features_in_"])

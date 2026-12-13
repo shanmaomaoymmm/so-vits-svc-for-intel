@@ -1,0 +1,407 @@
+{
+  "checkpoint": "E:\\sov_log\\G_200000.pth",
+  "passed": 29,
+  "total": 29,
+  "elapsed_min": 9.123203865687053,
+  "cases": [
+    {
+      "id": "T1.1",
+      "title": "checkpoint loads with model/optimizer/step",
+      "ok": true,
+      "detail": "keys=['global_step', 'iteration', 'learning_rate', 'model', 'optimizer']"
+    },
+    {
+      "id": "T1.2",
+      "title": "all parameters finite",
+      "ok": true,
+      "detail": "0 non-finite"
+    },
+    {
+      "id": "T1.3",
+      "title": "parameter count matches G_72000 (52.3M)",
+      "ok": true,
+      "detail": "52.3M"
+    },
+    {
+      "id": "T1.4",
+      "title": "trained to 200k steps",
+      "ok": true,
+      "detail": "global_step=200000"
+    },
+    {
+      "id": "T2.1",
+      "title": "same input twice -> identical output",
+      "ok": true,
+      "detail": "max|delta|=0.00e+00"
+    },
+    {
+      "id": "T2.2",
+      "title": "different input -> different output",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "T3.1",
+      "title": "mean mel L1 < 0.85 over 40 utterances",
+      "ok": true,
+      "detail": "0.8459 (median 0.8732)"
+    },
+    {
+      "id": "T3.2",
+      "title": "mean HF(top-20 mel bins) L1 < 0.36",
+      "ok": true,
+      "detail": "0.3539"
+    },
+    {
+      "id": "T3.3",
+      "title": "no catastrophic utterance (max mel L1 < 1.2)",
+      "ok": true,
+      "detail": "max 1.1289"
+    },
+    {
+      "id": "T3.4",
+      "title": "all outputs audible (no silent renders)",
+      "ok": true,
+      "detail": "rendered 40 in 74s"
+    },
+    {
+      "id": "T4.1",
+      "title": "duration preserved (0.99-1.01)",
+      "ok": true,
+      "detail": "min 0.9994 max 0.9994"
+    },
+    {
+      "id": "T4.2",
+      "title": "energy envelope preserved (mean corr > 0.85)",
+      "ok": true,
+      "detail": "0.913"
+    },
+    {
+      "id": "T4.3",
+      "title": "pitch preserved on every in-dist source (max < 50 cents)",
+      "ok": true,
+      "detail": "15.9-25.4 cents"
+    },
+    {
+      "id": "T4.4",
+      "title": "dead-note rate < 8% on audible voiced frames",
+      "ok": true,
+      "detail": "3.82%"
+    },
+    {
+      "id": "T4.5",
+      "title": "timbre distance drops for most sources (mean gain > 0.5 dB)",
+      "ok": true,
+      "detail": "mean 2.81 dB; per-source [4.55, 2.54, 4.73, 1.99, -0.01, 3.06]"
+    },
+    {
+      "id": "T4.6",
+      "title": "output level consistent across sources (spread < 8 dB)",
+      "ok": true,
+      "detail": "spread 6.7 dB, offset vs corpus +3.0..+9.7 dB (corpus -28.3 dBFS)"
+    },
+    {
+      "id": "T4.7",
+      "title": "OOD input (raw/11) handled without crashing",
+      "ok": true,
+      "detail": "pitch nan ct, dead nan%, level -40.7 dB vs corpus  [excluded from scores]"
+    },
+    {
+      "id": "T5.1",
+      "title": "low pitch (0-250 Hz) dead-note rate < 25%",
+      "ok": true,
+      "detail": "11.5%  (prev round 27.5% with diffusion / 67.5% without)"
+    },
+    {
+      "id": "T5.2",
+      "title": "high pitch (550-750 Hz) level deficit > -5 dB",
+      "ok": true,
+      "detail": "-4.0 dB  (prev -3.8 / -7.2 dB)"
+    },
+    {
+      "id": "T5.3",
+      "title": "overall dead-note rate < 4%",
+      "ok": true,
+      "detail": "2.41%  (prev 2.40%)"
+    },
+    {
+      "id": "T5.4",
+      "title": "overall level within +-2 dB of source",
+      "ok": true,
+      "detail": "-1.69 dB  (prev -4.2 dB)"
+    },
+    {
+      "id": "T6.1",
+      "title": "no clipping anywhere (clip ratio < 0.01%)",
+      "ok": true,
+      "detail": "max 0.0000%"
+    },
+    {
+      "id": "T6.2",
+      "title": "peak headroom kept (all < -0.5 dBFS)",
+      "ok": true,
+      "detail": "max -2.24 dBFS"
+    },
+    {
+      "id": "T6.3",
+      "title": "DC offset small (|dc| < 1e-3)",
+      "ok": true,
+      "detail": "max 3.17e-04"
+    },
+    {
+      "id": "T6.4",
+      "title": "content above 16 kHz suppressed (< 0.1%)",
+      "ok": true,
+      "detail": "max 0.0061%  (corpus = 0.0001%)"
+    },
+    {
+      "id": "T6.5",
+      "title": "harmonicity not degraded (HNR drop < 6 dB)",
+      "ok": true,
+      "detail": "min +1.11 dB, mean +3.27 dB"
+    },
+    {
+      "id": "T7.1",
+      "title": "mel L1 not worse than the previous round's final",
+      "ok": true,
+      "detail": "0.7983  (prev final 0.8086, prev best 0.7967, delta vs final -0.0103)"
+    },
+    {
+      "id": "T7.2",
+      "title": "mel L1 within one noise-width of the previous best",
+      "ok": true,
+      "detail": "delta vs best +0.0016"
+    },
+    {
+      "id": "T7.3",
+      "title": "HF L1 better than the previous round (<= 0.326)",
+      "ok": true,
+      "detail": "0.2833  (prev ~0.326)"
+    }
+  ],
+  "metrics": {
+    "t1": {
+      "step": 200000,
+      "params": 52250517
+    },
+    "t3": {
+      "mel_mean": 0.8459204860250995,
+      "mel_median": 0.873242044195985,
+      "mel_max": 1.1289116380009152,
+      "hf_mean": 0.35392003580575604
+    },
+    "t4": {
+      "dur_ratio": 0.9994255479969766,
+      "env_corr": 0.9129707834877162,
+      "f0_cents": 19.800929385055095,
+      "dead_pct": 3.8184602234466927,
+      "timbre_gain": 2.8090661051630774,
+      "level_db": 1.4164195973187947,
+      "out_vs_corpus_min": 3.007582730819699,
+      "out_vs_corpus_max": 9.742673129326622,
+      "corpus_rms": -28.272449315041737,
+      "per_source": [
+        {
+          "name": "test_eval",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.9711320153050901,
+          "f0_cents": 23.074655229668863,
+          "dead_pct": 6.064880112834979,
+          "dist_src": 10.871647502965072,
+          "dist_gen": 6.3192553058491026,
+          "level_db": -1.4598879225686139,
+          "out_level": -18.529776185715114,
+          "out_vs_corpus": 9.742673129326622,
+          "n_active": 709
+        },
+        {
+          "name": "test_eval2",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.9575954431447212,
+          "f0_cents": 19.422935211151298,
+          "dead_pct": 4.4864226682408495,
+          "dist_src": 7.146257049120981,
+          "dist_gen": 4.610443572803191,
+          "level_db": -2.714604397969886,
+          "out_level": -19.23348509524845,
+          "out_vs_corpus": 9.038964219793286,
+          "n_active": 847
+        },
+        {
+          "name": "3",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.9783988381092967,
+          "f0_cents": 18.705879280054408,
+          "dead_pct": 6.240249609984399,
+          "dist_src": 10.418050052097854,
+          "dist_gen": 5.69229249968793,
+          "level_db": -1.3200158601165475,
+          "out_level": -18.82809953312135,
+          "out_vs_corpus": 9.444349781920387,
+          "n_active": 641
+        },
+        {
+          "name": "5",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.697998353896848,
+          "f0_cents": 25.37614866654663,
+          "dead_pct": 1.702127659574468,
+          "dist_src": 9.58533592550136,
+          "dist_gen": 7.599456421482481,
+          "level_db": 2.441189103179234,
+          "out_level": -25.264866584222037,
+          "out_vs_corpus": 3.007582730819699,
+          "n_active": 705
+        },
+        {
+          "name": "7",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.9494717705525332,
+          "f0_cents": 16.292954380061456,
+          "dead_pct": 1.6483516483516485,
+          "dist_src": 8.758672244275068,
+          "dist_gen": 8.766484543182672,
+          "level_db": 6.1669670633372595,
+          "out_level": -23.539683793226853,
+          "out_vs_corpus": 4.732765521814883,
+          "n_active": 182
+        },
+        {
+          "name": "9",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.9232282799178088,
+          "f0_cents": 15.933003542847919,
+          "dead_pct": 2.768729641693811,
+          "dist_src": 9.314420818617862,
+          "dist_gen": 6.252054618594356,
+          "level_db": 5.384869598051322,
+          "out_level": -19.55391211842036,
+          "out_vs_corpus": 8.718537196621376,
+          "n_active": 614
+        },
+        {
+          "name": "11",
+          "dur_ratio": 0.9994255479969766,
+          "env_corr": 0.7473933170066934,
+          "f0_cents": NaN,
+          "dead_pct": NaN,
+          "dist_src": 29.01384736973811,
+          "dist_gen": 11.80460150926849,
+          "level_db": 21.316521270979226,
+          "out_level": -68.9687460210707,
+          "out_vs_corpus": -40.69629670602896,
+          "n_active": 5
+        }
+      ]
+    },
+    "t5": {
+      "overall_dead": 2.4131474932390264,
+      "overall_level": -1.6946298556542903,
+      "bands": {
+        "0-250": {
+          "n": 488,
+          "dead": 11.475409836065573,
+          "level": -1.3051658328914708
+        },
+        "250-550": {
+          "n": 8924,
+          "dead": 1.8377409233527566,
+          "level": -1.6584679751485074
+        },
+        "550-750": {
+          "n": 194,
+          "dead": 2.0618556701030926,
+          "level": -3.9534040641337973
+        }
+      }
+    },
+    "t6": {
+      "per_file": [
+        {
+          "name": "test_eval",
+          "peak": -2.2370108897521854,
+          "clip": 0.0,
+          "dc": 0.0002637498586185332,
+          "hnr": 6.237327207520501,
+          "hnr_src": 3.927523474506096,
+          "uhf": 0.00011488616461341502,
+          "hf": 2.9391083221355854
+        },
+        {
+          "name": "test_eval2",
+          "peak": -3.3028205999105174,
+          "clip": 0.0,
+          "dc": 0.00031706762008823123,
+          "hnr": 11.011873505628575,
+          "hnr_src": 9.735203630806357,
+          "uhf": 7.019412307928709e-05,
+          "hf": 0.3043657930534388
+        },
+        {
+          "name": "3",
+          "peak": -2.8962370263017916,
+          "clip": 0.0,
+          "dc": 0.00026653473475976396,
+          "hnr": 6.372082594246201,
+          "hnr_src": 3.660354682776754,
+          "uhf": 0.00013601226156279483,
+          "hf": 2.709124387978236
+        },
+        {
+          "name": "5",
+          "peak": -6.627372114703208,
+          "clip": 0.0,
+          "dc": 0.00029640685101217906,
+          "hnr": 9.248186943385685,
+          "hnr_src": 7.170322011679299,
+          "uhf": 8.180909468401783e-05,
+          "hf": 0.07719605424670276
+        },
+        {
+          "name": "7",
+          "peak": -3.7928299592859354,
+          "clip": 0.0,
+          "dc": 0.0002890604982432305,
+          "hnr": 0.7756118825716006,
+          "hnr_src": -0.3370097500503358,
+          "uhf": 3.860609820055204e-05,
+          "hf": 0.02138297243882942
+        },
+        {
+          "name": "9",
+          "peak": -5.3972176968045185,
+          "clip": 0.0,
+          "dc": 0.00025390700464398766,
+          "hnr": 12.840404332080722,
+          "hnr_src": 7.27428505701207,
+          "uhf": 6.866075332772116e-05,
+          "hf": 1.5396249389422043
+        },
+        {
+          "name": "11",
+          "peak": -40.794201806126146,
+          "clip": 0.0,
+          "dc": 0.0002788785548567837,
+          "hnr": 5.087817740755973,
+          "hnr_src": -2.730691477485148,
+          "uhf": 0.0061136854991048544,
+          "hf": 0.63775852480586
+        }
+      ],
+      "peak_max": -2.2370108897521854,
+      "clip_max": 0.0,
+      "dc_max": 0.00031706762008823123,
+      "uhf_max": 0.0061136854991048544,
+      "hnr_delta": 3.2676166538491667
+    },
+    "t7": {
+      "mel_11_trainer_path": 0.7983069751012158,
+      "hf_11_trainer_path": 0.2833345031482997,
+      "prev_best": 0.7967,
+      "prev_final": 0.8086,
+      "delta_vs_prev_final": -0.010293024898784142,
+      "delta_vs_prev_best": 0.0016069751012158795,
+      "end_to_end_mel_11": 0.8337629740209778
+    }
+  }
+}

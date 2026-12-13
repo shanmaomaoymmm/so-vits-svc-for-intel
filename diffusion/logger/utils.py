@@ -102,6 +102,7 @@ def load_model(
         expdir, 
         model,
         optimizer,
+        ema=None,
         name='model',
         postfix='',
         device='cpu'):
@@ -120,7 +121,15 @@ def load_model(
         print(' [*] restoring model from', path_pt)
         ckpt = torch.load(path_pt, map_location=torch.device(device))
         global_step = ckpt['global_step']
-        model.load_state_dict(ckpt['model'], strict=False)
+        if ema is not None and ckpt.get('model_raw') is not None:
+            # new format: 'model' holds the EMA weights, 'model_raw' the live ones
+            model.load_state_dict(ckpt['model_raw'], strict=False)
+            ema.load_state_dict(ckpt['model'])
+            print(' [*] restored raw weights and EMA average')
+        else:
+            model.load_state_dict(ckpt['model'], strict=False)
+            if ema is not None:
+                ema.copy_from(model)
         if ckpt.get("optimizer") is not None:
             optimizer.load_state_dict(ckpt['optimizer'])
     return global_step, model, optimizer

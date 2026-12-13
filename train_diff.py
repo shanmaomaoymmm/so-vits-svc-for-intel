@@ -2,9 +2,9 @@ import argparse
 
 import torch
 from loguru import logger
-from torch.optim import lr_scheduler
 
 from diffusion.data_loaders import get_data_loaders
+from diffusion.ema import EMA
 from diffusion.logger import utils
 from diffusion.solver import train
 from diffusion.unit2mel import Unit2Mel
@@ -85,17 +85,23 @@ if __name__ == '__main__':
     
     # load parameters
     optimizer = torch.optim.AdamW(model.parameters())
-    initial_global_step, model, optimizer = utils.load_model(args.env.expdir, model, optimizer, device=args.device)
+    ema = EMA(model,
+              decay=float(getattr(args.train, 'ema_decay', 0.9999) or 0.9999),
+              warmup_steps=int(getattr(args.train, 'ema_warmup_steps', 2000) or 2000))
+    initial_global_step, model, optimizer = utils.load_model(
+        args.env.expdir, model, optimizer, ema=ema, device=args.device)
     for param_group in optimizer.param_groups:
         param_group['initial_lr'] = args.train.lr
-        param_group['lr'] = args.train.lr * (args.train.gamma ** max(((initial_global_step-2)//args.train.decay_step),0) )
+        param_group['lr'] = args.train.lr
         param_group['weight_decay'] = args.train.weight_decay
-    scheduler = lr_scheduler.StepLR(optimizer, step_size=args.train.decay_step, gamma=args.train.gamma,last_epoch=initial_global_step-2)
+    # LR is recomputed every step from the global step (diffusion/solver.py),
+    # so there is no scheduler object and resuming cannot drift.
     
     # device
     if args.device == 'xpu':
         torch.xpu.set_device(args.env.gpu_id)
     model.to(args.device)
+    ema.shadow.to(args.device)
     
     for state in optimizer.state.values():
         for k, v in state.items():
@@ -106,4 +112,4 @@ if __name__ == '__main__':
     loader_train, loader_valid = get_data_loaders(args, whole_audio=False)
     
     # run
-    train(args, initial_global_step, model, optimizer, scheduler, vocoder, loader_train, loader_valid)
+    train(args, initial_global_step, model, optimizer, ema, vocoder, loader_train, loader_valid)

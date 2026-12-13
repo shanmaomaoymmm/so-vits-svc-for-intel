@@ -41,9 +41,18 @@ train:
   cache_all_data: true
   cache_device: cpu
   cache_fp16: false
+  # --- cosine LR with warmup (stateless: recomputed from global_step each step) ---
+  # replaces the old StepLR(decay_step, gamma), which stopped decaying after 100k
+  total_steps: 200000
+  warmup_steps: 2000
+  lr_min_ratio: 0.05
   decay_step: 100000
   epochs: 100000
   gamma: 0.5
+  # --- weight EMA: the average is written to the checkpoint's 'model' key, ---
+  # --- raw weights to 'model_raw', so inference picks up the EMA unchanged ---
+  ema_decay: 0.9999
+  ema_warmup_steps: 2000
   interval_force_save: 5000
   interval_log: 10
   interval_val: 2000

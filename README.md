@@ -579,6 +579,26 @@ python train_index.py -c configs/config.json
 > 在`inference_main.py`中指定`cluster_model_path` 为模型输出文件，留空则默认为`logs/44k/feature_and_index.pkl`  
 > 在`inference_main.py`中指定`cluster_infer_ratio`，`0`为完全不使用特征检索，`1`为只使用特征检索，通常设置`0.5`即可
 
+### 转调建议
+
+推理源音频的音域如果超出模型训练覆盖的范围，转换后会出现"哑音"——某个音发虚、变轻，甚至
+完全失去音高。原因是模型的音高只通过 `f0_to_coarse()` 的 256 级嵌入表进入编码器，训练数据
+没覆盖到的音高区间对应的嵌入几乎未被训练过。
+
+`tools/transpose_advisor.py` 从模型自己的训练数据（`filelists/train.txt` 对应的 `.f0.npy`）
+推出它真正会唱的音域，再为每首歌计算推荐的 `-t` 值：
+
+```
+python tools/transpose_advisor.py "raw/你的音频.wav"
+```
+
+输出包含模型音域画像、源音频分布、各转调量的覆盖率与死音率估计，以及**两个推荐值**：
+全曲最优（整体听感）与尾巴对齐（低音哑音明显时用）。
+
+首次运行会扫描全部训练文件建立音域画像（约 1–2 秒），之后走缓存。
+
+详见 [doc/transpose_advisor.md](doc/transpose_advisor.md)
+
 ## 📦 模型压缩
 
 移除模型中的训练信息以减小文件大小（约为原始大小的1/3）：
@@ -1302,6 +1322,28 @@ Inference:
 > Need to first specify `--feature_retrieval`, at this time the clustering approach will automatically switch to the feature retrieval approach  
 > Specify `cluster_model_path` as the model output file in `inference_main.py`, leave blank to default to `logs/44k/feature_and_index.pkl`  
 > Specify `cluster_infer_ratio` in `inference_main.py`, `0` means completely not using feature retrieval, `1` means only using feature retrieval, usually set to `0.5`
+
+### Transposition advice
+
+If the pitch range of the inference source falls outside what the model was trained on, the
+converted audio develops "dead notes": a note comes out thin, quiet, or loses its pitch
+entirely. Pitch reaches the network only through the 256-bin `f0_to_coarse()` embedding, and
+bins with little training data are effectively untrained.
+
+`tools/transpose_advisor.py` derives the model's real pitch coverage from its own training data
+(the `.f0.npy` features of `filelists/train.txt`) and recommends a `-t` value per source file:
+
+```
+python tools/transpose_advisor.py "raw/your_audio.wav"
+```
+
+It prints the model's pitch profile, the source's distribution, the coverage and estimated
+dead-note rate for every candidate shift, and **two** recommendations: the whole-song optimum
+(best overall result) and the tail-alignment value (use it when low notes are the problem).
+
+The profile is cached after the first run (scanning all training files takes a second or two).
+
+See [doc/transpose_advisor.md](doc/transpose_advisor.md)
 
 ## 📦 Model Compression
 
